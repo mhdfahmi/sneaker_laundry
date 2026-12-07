@@ -66,7 +66,7 @@ export default function Navbar() {
         {/* CTA Button */}
         <div className="hidden md:flex items-center gap-3">
           <a
-            href="https://wa.me/6281234567890?text=Halo%20Admin%20ShoeVive!%20Saya%20ingin%20konsultasi%20cuci%20sepatu."
+            href="https://wa.me/62895329398040?text=Halo%20Admin%20ShoeVive!%20Saya%20ingin%20konsultasi%20cuci%20sepatu."
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white text-sm font-semibold px-4.5 py-2.5 rounded-xl shadow-md shadow-purple-500/20 hover:shadow-lg hover:shadow-pink-500/25 transition-all transform hover:-translate-y-0.5"
@@ -109,7 +109,7 @@ export default function Navbar() {
             );
           })}
           <a
-            href="https://wa.me/6281234567890?text=Halo%20Admin%20ShoeVive!%20Saya%20ingin%20konsultasi%20cuci%20sepatu."
+            href="https://wa.me/62895329398040?text=Halo%20Admin%20ShoeVive!%20Saya%20ingin%20konsultasi%20cuci%20sepatu."
             target="_blank"
             rel="noopener noreferrer"
             className="w-full text-center inline-flex items-center justify-center gap-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white font-semibold py-3 rounded-xl mt-3 shadow-md shadow-pink-500/20"

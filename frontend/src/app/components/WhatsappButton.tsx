@@ -3,7 +3,7 @@
 import { MessageCircle } from "lucide-react";
 
 export default function WhatsappButton() {
-  const phoneNumber = "6281234567890"; // Ganti dengan nomor WhatsApp Admin
+  const phoneNumber = "62895329398040"; // Nomor WhatsApp Admin shoeVive
   const message = encodeURIComponent(
     "Halo Admin shoeVive! 👋 Saya ingin konsultasi & booking cuci sepatu."
   );

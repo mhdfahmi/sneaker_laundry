@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import axios from "axios";
-import { Sparkles, Send, CheckCircle2, AlertCircle, ArrowRight, MessageSquare } from "lucide-react";
+import { Sparkles, Send, CheckCircle2, AlertCircle, ArrowRight, MessageSquare, Copy, Check, Mail, Receipt, MessageCircle } from "lucide-react";
 import Link from "next/link";
 
 export default function BookingPage() {
@@ -21,7 +21,9 @@ export default function BookingPage() {
   const [services, setServices] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [successOrder, setSuccessOrder] = useState<any | null>(null);
+  const [notifications, setNotifications] = useState<any | null>(null);
   const [error, setError] = useState<string>("");
+  const [copiedCode, setCopiedCode] = useState(false);
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
@@ -64,7 +66,7 @@ export default function BookingPage() {
     setError("");
 
     try {
-      // 1. Simpan pesanan ke Backend Laravel API
+      // 1. Simpan pesanan ke Backend Laravel API (sekaligus kirim kode & tagihan ke Email/WA)
       const resp = await axios.post(`${apiUrl}/api/orders`, {
         ...formData,
         service_id: Number(formData.service_id),
@@ -72,6 +74,7 @@ export default function BookingPage() {
 
       const createdOrder = resp.data?.data || resp.data;
       setSuccessOrder(createdOrder);
+      setNotifications(resp.data?.notifications || null);
     } catch (err: any) {
       const msg = err.response?.data?.message || "Gagal membuat pesanan. Pastikan backend Laravel aktif.";
       setError(msg);
@@ -80,10 +83,25 @@ export default function BookingPage() {
     }
   };
 
+  const copyOrderCode = (code: string) => {
+    navigator.clipboard.writeText(code);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
+  };
+
+  const formatRupiah = (amount?: number) => {
+    return new Intl.NumberFormat("id-ID", {
+      style: "currency",
+      currency: "IDR",
+      maximumFractionDigits: 0,
+    }).format(amount || 0);
+  };
+
   const createWhatsAppLink = (order: any) => {
-    const adminPhone = "6281234567890"; // Ganti nomor admin shoeVive
+    const adminPhone = "62895329398040";
     const serviceName = order.service?.name || "Layanan Cuci Sepatu";
-    const text = `Halo Admin shoeVive! 👋%0A%0ASaya baru saja membuat order booking cuci sepatu via website:%0A- *Kode Pesanan:* ${order.order_code}%0A- *Nama:* ${order.customer_name}%0A- *No HP:* ${order.customer_phone}%0A- *Layanan:* ${serviceName}%0A- *Sepatu:* ${order.shoe_brand || "-"} ${order.shoe_model || ""}%0A- *Catatan:* ${order.notes || "Tidak ada"}%0A%0AMohon konfirmasi jadwal drop-off / pick-up sepatu saya. Terima kasih!`;
+    const total = formatRupiah(order.total_price);
+    const text = `Halo Admin shoeVive! 👋%0A%0ASaya baru saja membuat order booking cuci sepatu via website:%0A- *Kode Pesanan:* ${order.order_code}%0A- *Nama Konsumen:* ${order.customer_name}%0A- *No HP:* ${order.customer_phone}%0A- *Layanan:* ${serviceName}%0A- *Total Tagihan:* ${total}%0A- *Sepatu:* ${order.shoe_brand || "-"} ${order.shoe_model || ""}%0A- *Catatan:* ${order.notes || "Tidak ada"}%0A%0AMohon konfirmasi jadwal drop-off / pick-up sepatu saya. Terima kasih!`;
     return `https://wa.me/${adminPhone}?text=${text}`;
   };
 
@@ -103,13 +121,13 @@ export default function BookingPage() {
             </span>
           </h1>
           <p className="mt-3 text-slate-600 text-sm sm:text-base">
-            Isi formulir di bawah ini. Pesanan Anda akan tercatat otomatis di sistem <strong>shoeVive</strong> dan dapat langsung diteruskan ke WhatsApp Admin.
+            Isi formulir di bawah ini. Setelah dikonfirmasi, <strong>Kode Pesanan &amp; Rincian Tagihan</strong> akan dikirim ke WhatsApp dan Email Anda.
           </p>
         </div>
 
         {/* Success Card */}
         {successOrder ? (
-          <div className="bg-white rounded-3xl p-8 sm:p-10 border border-purple-200 shadow-xl text-center space-y-6">
+          <div className="bg-white rounded-3xl p-7 sm:p-10 border border-purple-200 shadow-xl text-center space-y-6">
             <div className="w-16 h-16 bg-gradient-to-tr from-purple-100 to-pink-100 text-purple-700 rounded-full flex items-center justify-center mx-auto shadow-inner">
               <CheckCircle2 className="w-10 h-10 text-pink-600" />
             </div>
@@ -119,21 +137,45 @@ export default function BookingPage() {
                 Pesanan Berhasil Diterbitkan!
               </h2>
               <p className="text-slate-600 text-sm">
-                Kode pesanan unik Anda telah tersimpan di sistem:
+                Simpan <strong>Kode Pesanan</strong> dan <strong>Nama Konsumen</strong> di bawah ini untuk memantau progres pencucian sepatu Anda:
               </p>
-              <div className="mt-3 inline-block bg-gradient-to-r from-purple-50 to-pink-50 text-purple-800 font-mono font-black text-2xl px-6 py-2.5 rounded-2xl border border-purple-200 shadow-xs">
-                {successOrder.order_code}
+              <div className="mt-4 inline-flex items-center gap-3 bg-gradient-to-r from-purple-50 to-pink-50 text-purple-800 font-mono font-black text-2xl px-6 py-3 rounded-2xl border border-purple-200 shadow-xs">
+                <span>{successOrder.order_code}</span>
+                <button
+                  type="button"
+                  onClick={() => copyOrderCode(successOrder.order_code)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-purple-100 text-purple-700 text-xs font-sans font-bold border border-purple-200 transition cursor-pointer"
+                  title="Salin kode pesanan"
+                >
+                  {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedCode ? "Tersalin" : "Salin"}</span>
+                </button>
               </div>
             </div>
 
-            <div className="p-5 bg-purple-50/30 rounded-2xl border border-purple-100 text-left text-xs sm:text-sm space-y-2.5 max-w-md mx-auto">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Pelanggan:</span>
-                <span className="font-semibold text-slate-900">{successOrder.customer_name}</span>
+            {/* Rincian Tagihan Digital */}
+            <div className="p-5 bg-purple-50/30 rounded-2xl border border-purple-100 text-left text-xs sm:text-sm space-y-2.5 max-w-lg mx-auto">
+              <div className="flex items-center gap-2 font-bold text-purple-900 pb-2 border-b border-purple-100">
+                <Receipt className="w-4 h-4 text-pink-600" />
+                <span>Rincian Tagihan Pesanan</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Nomor HP:</span>
+                <span className="text-slate-500">Nama Konsumen (Untuk Cek Status):</span>
+                <span className="font-bold text-purple-900">{successOrder.customer_name}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Nomor WhatsApp:</span>
                 <span className="font-semibold text-slate-900">{successOrder.customer_phone}</span>
+              </div>
+              {successOrder.customer_email && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Email:</span>
+                  <span className="font-semibold text-slate-900">{successOrder.customer_email}</span>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span className="text-slate-500">Paket Layanan:</span>
+                <span className="font-semibold text-slate-900">{successOrder.service?.name || "Perawatan Sepatu"}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Sepatu:</span>
@@ -141,21 +183,82 @@ export default function BookingPage() {
                   {successOrder.shoe_brand} {successOrder.shoe_model || ""}
                 </span>
               </div>
+              <div className="flex justify-between pt-2 border-t border-purple-100">
+                <span className="font-bold text-slate-900">Total Tagihan:</span>
+                <span className="text-base font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-700 to-pink-600">
+                  {formatRupiah(successOrder.total_price)}
+                </span>
+              </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
+            {/* Status Pengiriman Kode & Tagihan (WhatsApp & Email) */}
+            {notifications && (
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-left text-xs space-y-2.5 max-w-lg mx-auto">
+                <p className="font-bold text-slate-800 uppercase tracking-wider text-[11px]">
+                  Status Pengiriman Kode &amp; Tagihan
+                </p>
+
+                <div className="flex items-start gap-2.5">
+                  <MessageCircle className={`w-4 h-4 shrink-0 mt-0.5 ${notifications.whatsapp?.sent ? "text-emerald-600" : "text-purple-600"}`} />
+                  <div className="flex-1">
+                    <span className="font-semibold text-slate-800 block">
+                      WhatsApp ({successOrder.customer_phone}):{" "}
+                      <span className={notifications.whatsapp?.sent ? "text-emerald-600" : "text-purple-700"}>
+                        {notifications.whatsapp?.sent ? "Terkirim Otomatis" : "Siap Dikirim"}
+                      </span>
+                    </span>
+                    <span className="text-slate-500">{notifications.whatsapp?.message}</span>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-2.5">
+                  <Mail className={`w-4 h-4 shrink-0 mt-0.5 ${notifications.email?.sent ? "text-emerald-600" : "text-slate-400"}`} />
+                  <div className="flex-1">
+                    <span className="font-semibold text-slate-800 block">
+                      Email {notifications.email?.target ? `(${notifications.email.target})` : ""}:{" "}
+                      <span className={notifications.email?.sent ? "text-emerald-600" : "text-slate-500"}>
+                        {notifications.email?.sent
+                          ? notifications.email?.driver === "log"
+                            ? "Tercatat di Log Email Server"
+                            : "Terkirim"
+                          : "Tidak Dikirim"}
+                      </span>
+                    </span>
+                    <span className="text-slate-500">{notifications.email?.message}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs max-w-lg mx-auto">
+              Untuk mengecek proses sepatu sampai mana di halaman <strong>Cek Status Pesanan</strong>, masukkan <strong>Kode Pesanan</strong> dan <strong>Nama Konsumen</strong> Anda.
+            </div>
+
+            <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3 pt-2">
+              {notifications?.whatsapp?.customer_wa_url && (
+                <a
+                  href={notifications.whatsapp.customer_wa_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-3.5 rounded-xl shadow-md transition text-sm"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Kirim Struk ke WA Konsumen</span>
+                </a>
+              )}
+
               <a
                 href={createWhatsAppLink(successOrder)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-bold px-7 py-3.5 rounded-xl shadow-lg shadow-pink-500/25 transition text-sm transform hover:-translate-y-0.5"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-bold px-6 py-3.5 rounded-xl shadow-lg shadow-pink-500/25 transition text-sm transform hover:-translate-y-0.5"
               >
                 <MessageSquare className="w-4 h-4" />
-                <span>Kirim ke WhatsApp Admin</span>
+                <span>Konfirmasi ke WA Admin</span>
               </a>
 
               <Link
-                href={`/order-tracking?code=${successOrder.order_code}`}
+                href={`/order-tracking?code=${encodeURIComponent(successOrder.order_code)}&name=${encodeURIComponent(successOrder.customer_name)}`}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-purple-50 hover:bg-purple-100 text-purple-800 font-semibold px-6 py-3.5 rounded-xl border border-purple-200 transition text-sm"
               >
                 <span>Lacak Status Sekarang</span>
@@ -197,7 +300,7 @@ export default function BookingPage() {
                       name="customer_phone"
                       value={formData.customer_phone}
                       onChange={handleChange}
-                      placeholder="Contoh: 081234567890"
+                      placeholder="Contoh: 0895329398040"
                       required
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:bg-white focus:ring-2 focus:ring-pink-500 focus:border-pink-500 focus:outline-none transition"
                     />
@@ -205,7 +308,7 @@ export default function BookingPage() {
 
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Email (Opsional)
+                      Email Konsumen (Untuk Pengiriman Kode &amp; Tagihan)
                     </label>
                     <input
                       type="email"
@@ -215,6 +318,9 @@ export default function BookingPage() {
                       placeholder="budi@example.com"
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:bg-white focus:ring-2 focus:ring-pink-500 focus:border-pink-500 focus:outline-none transition"
                     />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Setelah konfirmasi pesanan, kode pelacakan &amp; rincian tagihan akan dikirim ke WhatsApp / Email Anda.
+                    </p>
                   </div>
                 </div>
               </div>

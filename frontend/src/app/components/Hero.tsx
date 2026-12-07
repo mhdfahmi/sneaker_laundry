@@ -12,7 +12,8 @@ import {
   CheckCircle2,
   Zap,
   Star,
-  Award
+  Award,
+  User
 } from "lucide-react";
 
 const SUPPORTED_BRANDS = [
@@ -29,26 +30,38 @@ const SUPPORTED_BRANDS = [
 ];
 
 const SAMPLE_TRACKING_CODES = [
-  { code: "SL-20261127-078", label: "Antrian Baru" },
-  { code: "SL-20261109-081", label: "Sedang Dicuci" },
-  { code: "SL-20261114-074", label: "Siap Diambil" },
+  { code: "SL-20261127-078", name: "Ahmad Fauzi", label: "Antrian Baru" },
+  { code: "SL-20261109-081", name: "Hendro Wijaya", label: "Sedang Dicuci" },
+  { code: "SL-20261114-074", name: "Siti Rahma", label: "Siap Diambil" },
 ];
 
 export default function Hero() {
   const router = useRouter();
-  const [trackingInput, setTrackingInput] = useState("");
+  const [trackingCode, setTrackingCode] = useState("");
+  const [customerName, setCustomerName] = useState("");
+  const [trackError, setTrackError] = useState("");
 
   const handleTrackSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!trackingInput.trim()) {
+    const code = trackingCode.trim();
+    const name = customerName.trim();
+
+    if (!code && !name) {
       router.push("/order-tracking");
       return;
     }
-    router.push(`/order-tracking?code=${encodeURIComponent(trackingInput.trim())}`);
+
+    if (!code || !name) {
+      setTrackError("Masukkan Kode Pesanan dan Nama Konsumen secara lengkap untuk melacak pesanan.");
+      return;
+    }
+
+    setTrackError("");
+    router.push(`/order-tracking?code=${encodeURIComponent(code)}&name=${encodeURIComponent(name)}`);
   };
 
-  const handleQuickCode = (code: string) => {
-    router.push(`/order-tracking?code=${encodeURIComponent(code)}`);
+  const handleQuickCode = (code: string, name: string) => {
+    router.push(`/order-tracking?code=${encodeURIComponent(code)}&name=${encodeURIComponent(name)}`);
   };
 
   return (
@@ -80,44 +93,66 @@ export default function Hero() {
             Perawatan cuci mendalam (Deep Clean), unyellowing sol menguning, repaint warna pudar, hingga leather conditioning dengan formula ramah lingkungan dan sikat bulu kuda asli.
           </p>
 
-          {/* Instant Order Tracking Search Bar */}
-          <div className="max-w-xl mx-auto mb-10">
+          {/* Instant Order Tracking Search Bar (Kode + Nama Konsumen) */}
+          <div className="max-w-2xl mx-auto mb-10">
             <form
               onSubmit={handleTrackSubmit}
               className="relative p-1.5 bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl shadow-2xl flex flex-col sm:flex-row items-center gap-2"
             >
-              <div className="relative w-full flex items-center">
-                <Search className="w-5 h-5 text-purple-300 absolute left-4 pointer-events-none" />
+              <div className="relative w-full sm:flex-1 flex items-center">
+                <Search className="w-4 h-4 text-purple-300 absolute left-3.5 pointer-events-none" />
                 <input
                   type="text"
-                  value={trackingInput}
-                  onChange={(e) => setTrackingInput(e.target.value)}
-                  placeholder="Masukkan Kode Pesanan (cth: SL-20261127-078)..."
-                  className="w-full pl-12 pr-4 py-3 bg-white/10 text-white placeholder-purple-200/60 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 transition border border-transparent focus:border-pink-500/50"
+                  value={trackingCode}
+                  onChange={(e) => {
+                    setTrackingCode(e.target.value);
+                    if (trackError) setTrackError("");
+                  }}
+                  placeholder="Kode Pesanan (cth: SL-20261127-078)"
+                  className="w-full pl-10 pr-3 py-3 bg-white/10 text-white placeholder-purple-200/60 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 transition border border-transparent focus:border-pink-500/50"
                 />
               </div>
+
+              <div className="relative w-full sm:flex-1 flex items-center">
+                <User className="w-4 h-4 text-pink-300 absolute left-3.5 pointer-events-none" />
+                <input
+                  type="text"
+                  value={customerName}
+                  onChange={(e) => {
+                    setCustomerName(e.target.value);
+                    if (trackError) setTrackError("");
+                  }}
+                  placeholder="Nama Konsumen (cth: Ahmad Fauzi)"
+                  className="w-full pl-10 pr-3 py-3 bg-white/10 text-white placeholder-purple-200/60 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 transition border border-transparent focus:border-pink-500/50"
+                />
+              </div>
+
               <button
                 type="submit"
-                className="w-full sm:w-auto shrink-0 bg-gradient-to-r from-pink-500 via-rose-500 to-purple-600 hover:from-pink-600 hover:to-purple-700 text-white font-bold px-6 py-3 rounded-xl text-sm shadow-lg shadow-pink-900/40 transition flex items-center justify-center gap-2"
+                className="w-full sm:w-auto shrink-0 bg-gradient-to-r from-pink-500 via-rose-500 to-purple-600 hover:from-pink-600 hover:to-purple-700 text-white font-bold px-6 py-3 rounded-xl text-sm shadow-lg shadow-pink-900/40 transition flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>Lacak Status</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>
 
+            {trackError && (
+              <p className="mt-2 text-xs text-rose-300 font-medium">{trackError}</p>
+            )}
+
             {/* Quick Test Tracking Codes */}
             <div className="flex flex-wrap items-center justify-center gap-2 mt-3 text-xs text-purple-300">
-              <span className="text-purple-300/80">Contoh Kode:</span>
+              <span className="text-purple-300/80">Contoh Cek Pesanan:</span>
               {SAMPLE_TRACKING_CODES.map((item) => (
                 <button
                   key={item.code}
                   type="button"
-                  onClick={() => handleQuickCode(item.code)}
+                  onClick={() => handleQuickCode(item.code, item.name)}
                   className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 text-purple-200 hover:text-white transition font-mono flex items-center gap-1.5 cursor-pointer"
-                  title={`Klik untuk melacak pesanan ${item.label}`}
+                  title={`Klik untuk melacak pesanan ${item.name} (${item.label})`}
                 >
                   <span className="font-semibold">{item.code}</span>
-                  <span className="text-[10px] text-pink-300/80">({item.label})</span>
+                  <span className="font-sans text-[10px] text-pink-300/90">• {item.name}</span>
                 </button>
               ))}
             </div>

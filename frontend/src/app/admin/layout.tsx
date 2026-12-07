@@ -71,7 +71,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     }
     if (!getToken()) {
       router.replace("/admin/login");
-      return;
+      const fallbackTimer = setTimeout(() => {
+        if (typeof window !== "undefined" && window.location.pathname !== "/admin/login") {
+          window.location.replace("/admin/login");
+        }
+      }, 800);
+      return () => clearTimeout(fallbackTimer);
     }
     setReady(true);
   }, [isLoginPage, pathname, router]);
@@ -93,11 +98,17 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
   if (!ready) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-900 text-white text-sm">
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-slate-900 text-white text-sm px-4">
         <div className="flex items-center gap-3">
           <div className="w-5 h-5 border-2 border-pink-500 border-t-transparent rounded-full animate-spin"></div>
           <span>Memuat Sistem shoeVive Admin...</span>
         </div>
+        <Link
+          href="/admin/login"
+          className="text-xs text-purple-300 hover:text-pink-300 underline transition"
+        >
+          Klik di sini jika tidak otomatis dialihkan ke halaman login
+        </Link>
       </div>
     );
   }

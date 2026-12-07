@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 
 use App\Models\Order;
 use App\Models\Service;
+use App\Services\OrderNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Str;
 
@@ -13,9 +14,9 @@ class OrderController extends Controller
 {
     /**
      * POST /api/orders
-     * Membuat pesanan cuci sepatu baru.
+     * Membuat pesanan cuci sepatu baru dan mengirim kode & tagihan ke WA/Email konsumen.
      */
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, OrderNotificationService $notifier): JsonResponse
     {
         $validated = $request->validate([
             'customer_name'  => 'required|string|max:255',
@@ -34,16 +35,18 @@ class OrderController extends Controller
 
         // Generate unique Order Code: SL-YYYYMMDD-XXXX
         $dateCode = now()->format('Ymd');
-        $randomSuffix = Str::upper(Str::random(4));
-        $orderCode = "SL-{$dateCode}-{$randomSuffix}";
+        do {
+            $randomSuffix = Str::upper(Str::random(4));
+            $orderCode = "SL-{$dateCode}-{$randomSuffix}";
+        } while (Order::where('order_code', $orderCode)->exists());
 
         // Estimate ready date (default +2 days)
         $estimatedReadyAt = now()->addDays(2);
 
         $order = Order::create([
             'order_code'         => $orderCode,
-            'customer_name'      => $validated['customer_name'],
-            'customer_phone'     => $validated['customer_phone'],
+            'customer_name'      => trim($validated['customer_name']),
+            'customer_phone'     => trim($validated['customer_phone']),
             'customer_email'     => $validated['customer_email'] ?? null,
             'service_id'         => $service->id,
             'shoe_brand'         => $validated['shoe_brand'] ?? null,
@@ -59,45 +62,44 @@ class OrderController extends Controller
 
         $order->load('service');
 
+        $notifications = $notifier->sendOrderReceipt($order);
+
         return response()->json([
-            'success' => true,
-            'message' => 'Pesanan berhasil dibuat dengan kode ' . $orderCode,
-            'data'    => $order,
+            'success'       => true,
+            'message'       => 'Pesanan berhasil dibuat dengan kode ' . $orderCode,
+            'data'          => $order,
+            'notifications' => $notifications,
         ], 201);
     }
 
     /**
      * GET /api/orders/{identifier}
-     * Melacak pesanan berdasarkan Kode Pesanan atau ID atau Nomor HP.
+     * Melacak pesanan dengan verifikasi Kode Pesanan dan Nama Konsumen.
      */
     public function show(Request $request, string $identifier): JsonResponse
     {
-        $query = Order::with('service');
+        $orderCode = trim($identifier);
+        $customerName = trim((string) ($request->query('name') ?? $request->query('customer_name') ?? ''));
 
-        // Cari berdasarkan order_code (case-insensitive) atau id
-        $order = $query->where(function ($q) use ($identifier) {
-            $q->where('order_code', 'LIKE', $identifier)
-              ->orWhere('id', $identifier)
-              ->orWhere('customer_phone', $identifier);
-        })->latest()->first();
-
-        // Jika ada filter phone tambahan
-        if ($order && $request->filled('phone')) {
-            $cleanedInputPhone = preg_replace('/[^0-9]/', '', $request->input('phone'));
-            $cleanedOrderPhone = preg_replace('/[^0-9]/', '', $order->customer_phone);
-
-            if (!str_ends_with($cleanedOrderPhone, substr($cleanedInputPhone, -8))) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Nomor HP tidak cocok dengan data pesanan.',
-                ], 403);
-            }
-        }
-
-        if (!$order) {
+        if ($orderCode === '' || $customerName === '') {
             return response()->json([
                 'success' => false,
-                'message' => "Pesanan dengan kode/nomor '{$identifier}' tidak ditemukan. Pastikan kode pesanan Anda benar.",
+                'message' => 'Kode pesanan dan nama konsumen wajib diisi untuk melacak pesanan.',
+            ], 422);
+        }
+
+        $normalize = static fn (string $value): string => mb_strtolower(preg_replace('/\s+/', ' ', trim($value)) ?? '');
+
+        // Cari berdasarkan order_code (case-insensitive)
+        $order = Order::with('service')
+            ->whereRaw('LOWER(order_code) = ?', [mb_strtolower($orderCode)])
+            ->latest()
+            ->first();
+
+        if (!$order || $normalize($order->customer_name) !== $normalize($customerName)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pesanan tidak ditemukan. Pastikan Kode Pesanan dan Nama Konsumen sesuai dengan data saat pemesanan.',
             ], 404);
         }
 

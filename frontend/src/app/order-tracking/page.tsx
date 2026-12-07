@@ -17,7 +17,8 @@ import {
   ArrowRight,
   Copy,
   Check,
-  MessageCircle
+  MessageCircle,
+  User
 } from "lucide-react";
 
 interface ServiceData {
@@ -54,16 +55,16 @@ const STATUS_STEPS = [
 ];
 
 const REAL_DEMO_ORDERS = [
-  { code: "SL-20261127-078", label: "Antrian Masuk", color: "text-amber-700 bg-amber-50 border-amber-200" },
-  { code: "SL-20261109-081", label: "Sedang Dicuci", color: "text-purple-700 bg-purple-50 border-purple-200" },
-  { code: "SL-20261114-074", label: "Siap Diambil", color: "text-pink-700 bg-pink-50 border-pink-200" },
-  { code: "SL-20261112-079", label: "Selesai", color: "text-emerald-700 bg-emerald-50 border-emerald-200" },
+  { code: "SL-20261127-078", name: "Ahmad Fauzi", label: "Antrian Masuk", color: "text-amber-700 bg-amber-50 border-amber-200" },
+  { code: "SL-20261109-081", name: "Hendro Wijaya", label: "Sedang Dicuci", color: "text-purple-700 bg-purple-50 border-purple-200" },
+  { code: "SL-20261114-074", name: "Siti Rahma", label: "Siap Diambil", color: "text-pink-700 bg-pink-50 border-pink-200" },
+  { code: "SL-20261112-079", name: "Nadia Putri", label: "Selesai", color: "text-emerald-700 bg-emerald-50 border-emerald-200" },
 ];
 
 function OrderTrackingContent() {
   const searchParams = useSearchParams();
-  const [identifier, setIdentifier] = useState("");
-  const [phoneFilter, setPhoneFilter] = useState("");
+  const [orderCode, setOrderCode] = useState("");
+  const [customerName, setCustomerName] = useState("");
   const [loading, setLoading] = useState(false);
   const [order, setOrder] = useState<OrderData | null>(null);
   const [error, setError] = useState<string>("");
@@ -71,10 +72,12 @@ function OrderTrackingContent() {
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
-  const handleSearch = async (searchCode?: string) => {
-    const target = (searchCode || identifier).trim();
-    if (!target) {
-      setError("Silakan masukkan Kode Pesanan atau Nomor HP Anda.");
+  const handleSearch = async (searchCode?: string, searchName?: string) => {
+    const targetCode = (searchCode ?? orderCode).trim();
+    const targetName = (searchName ?? customerName).trim();
+
+    if (!targetCode || !targetName) {
+      setError("Silakan masukkan Kode Pesanan dan Nama Konsumen yang terdaftar saat pemesanan.");
       return;
     }
 
@@ -83,8 +86,8 @@ function OrderTrackingContent() {
     setOrder(null);
 
     try {
-      const resp = await axios.get(`${apiUrl}/api/orders/${encodeURIComponent(target)}`, {
-        params: phoneFilter ? { phone: phoneFilter } : {},
+      const resp = await axios.get(`${apiUrl}/api/orders/${encodeURIComponent(targetCode)}`, {
+        params: { name: targetName },
       });
 
       if (resp.data && resp.data.data) {
@@ -95,7 +98,7 @@ function OrderTrackingContent() {
     } catch (err: any) {
       const errMsg =
         err.response?.data?.message ||
-        "Pesanan tidak ditemukan. Mohon periksa kembali kode pesanan atau pastikan server backend berjalan.";
+        "Pesanan tidak ditemukan. Mohon periksa kembali Kode Pesanan dan Nama Konsumen Anda.";
       setError(errMsg);
     } finally {
       setLoading(false);
@@ -103,10 +106,14 @@ function OrderTrackingContent() {
   };
 
   useEffect(() => {
-    const codeParam = searchParams.get("code");
-    if (codeParam) {
-      setIdentifier(codeParam);
-      handleSearch(codeParam);
+    const codeParam = searchParams.get("code") || "";
+    const nameParam = searchParams.get("name") || "";
+
+    if (codeParam) setOrderCode(codeParam);
+    if (nameParam) setCustomerName(nameParam);
+
+    if (codeParam && nameParam) {
+      handleSearch(codeParam, nameParam);
     }
   }, [searchParams]);
 
@@ -167,7 +174,7 @@ function OrderTrackingContent() {
             Lacak Status Pengerjaan Sepatu
           </h1>
           <p className="mt-3 text-slate-600 text-sm sm:text-base leading-relaxed">
-            Pantau setiap tahapan pembersihan dan restorasi sepatu kesayangan Anda secara transparan langsung dari sistem workstation teknisi <strong>shoeVive</strong>.
+            Masukkan <strong>Kode Pesanan</strong> dan <strong>Nama Konsumen</strong> yang Anda gunakan saat order untuk memantau proses sepatu secara aman dan transparan di <strong>shoeVive</strong>.
           </p>
         </div>
 
@@ -180,25 +187,42 @@ function OrderTrackingContent() {
             }}
             className="space-y-4"
           >
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="sm:col-span-2">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div className="sm:col-span-5">
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                  Kode Pesanan / Nomor Handphone
+                  Kode Pesanan *
                 </label>
                 <div className="relative">
                   <input
                     type="text"
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="Contoh: SL-20261127-078 atau 081234567890"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-900 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+                    value={orderCode}
+                    onChange={(e) => setOrderCode(e.target.value)}
+                    placeholder="Contoh: SL-20261127-078"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-4 pr-10 py-3 text-slate-900 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
                     required
                   />
-                  <Search className="w-4 h-4 text-slate-400 absolute right-4 top-3.5 pointer-events-none" />
+                  <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
                 </div>
               </div>
 
-              <div>
+              <div className="sm:col-span-4">
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+                  Nama Konsumen *
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Contoh: Ahmad Fauzi"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-4 pr-10 py-3 text-slate-900 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition"
+                    required
+                  />
+                  <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
+                </div>
+              </div>
+
+              <div className="sm:col-span-3 flex flex-col justify-end">
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
                   Aksi
                 </label>
@@ -208,7 +232,7 @@ function OrderTrackingContent() {
                   className="w-full bg-gradient-to-r from-purple-600 via-pink-600 to-rose-600 hover:from-purple-700 hover:to-pink-700 disabled:opacity-50 text-white font-bold py-3 px-4 rounded-xl shadow-md shadow-pink-500/25 transition flex items-center justify-center gap-2 text-sm cursor-pointer"
                 >
                   {loading ? (
-                    <span>Mencari di Database...</span>
+                    <span>Mencari...</span>
                   ) : (
                     <>
                       <span>Lacak Pesanan</span>
@@ -227,13 +251,14 @@ function OrderTrackingContent() {
                   key={demo.code}
                   type="button"
                   onClick={() => {
-                    setIdentifier(demo.code);
-                    handleSearch(demo.code);
+                    setOrderCode(demo.code);
+                    setCustomerName(demo.name);
+                    handleSearch(demo.code, demo.name);
                   }}
                   className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold border transition cursor-pointer hover:shadow-xs ${demo.color}`}
                 >
                   <span>{demo.code}</span>
-                  <span className="opacity-75 ml-1 text-[10px]">({demo.label})</span>
+                  <span className="font-sans opacity-80 ml-1 text-[10px]">• {demo.name} ({demo.label})</span>
                 </button>
               ))}
             </div>
@@ -431,7 +456,7 @@ function OrderTrackingContent() {
                 {/* Direct WhatsApp CS Button */}
                 <div className="mt-5 pt-4 border-t border-slate-100">
                   <a
-                    href={`https://wa.me/6281234567890?text=${whatsappMessage}`}
+                    href={`https://wa.me/62895329398040?text=${whatsappMessage}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow-sm transition"

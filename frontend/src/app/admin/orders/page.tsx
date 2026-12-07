@@ -347,6 +347,19 @@ export default function AdminOrdersPage() {
                 </div>
               ))}
             </dl>
+
+            <div className="mt-6 pt-4 border-t border-slate-100 flex justify-end">
+              <a
+                href={`https://wa.me/${detail.customer_phone.replace(/[^0-9]/g, "").replace(/^0/, "62")}?text=${encodeURIComponent(
+                  `Halo *${detail.customer_name}* 👋\nBerikut Kode Pesanan & Tagihan Anda di *shoeVive*:\n• *Kode Pesanan:* ${detail.order_code}\n• *Nama Konsumen:* ${detail.customer_name}\n• *Layanan:* ${detail.service?.name ?? "Cuci Sepatu"}\n• *Total Tagihan:* ${formatRupiah(detail.total_price)}\n• *Status:* ${statusInfo(detail.status).label}\n\nCek progres sepatu Anda dengan memasukkan Kode Pesanan dan Nama Konsumen di web shoeVive.`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition"
+              >
+                Kirim Kode &amp; Tagihan ke WA Konsumen
+              </a>
+            </div>
           </div>
         </div>
       )}
