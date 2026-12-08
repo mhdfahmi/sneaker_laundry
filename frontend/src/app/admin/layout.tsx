@@ -96,23 +96,6 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     return <>{children}</>;
   }
 
-  if (!ready) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-slate-900 text-white text-sm px-4">
-        <div className="flex items-center gap-3">
-          <div className="w-5 h-5 border-2 border-pink-500 border-t-transparent rounded-full animate-spin"></div>
-          <span>Memuat Sistem shoeVive Admin...</span>
-        </div>
-        <Link
-          href="/admin/login"
-          className="text-xs text-purple-300 hover:text-pink-300 underline transition"
-        >
-          Klik di sini jika tidak otomatis dialihkan ke halaman login
-        </Link>
-      </div>
-    );
-  }
-
   const isLinkActive = (item: NavItem) => {
     if (item.exact) {
       return pathname === item.href;
@@ -121,7 +104,22 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row">
+    <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row relative">
+      {/* Overlay loading saat mengecek token login (tetap merender children agar Instant Navigation valid) */}
+      {!ready && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-slate-900 text-white text-sm px-4">
+          <div className="flex items-center gap-3">
+            <div className="w-5 h-5 border-2 border-pink-500 border-t-transparent rounded-full animate-spin"></div>
+            <span>Memuat Sistem shoeVive Admin...</span>
+          </div>
+          <Link
+            href="/admin/login"
+            className="text-xs text-purple-300 hover:text-pink-300 underline transition"
+          >
+            Klik di sini jika tidak otomatis dialihkan ke halaman login
+          </Link>
+        </div>
+      )}
       {/* Mobile Top Header */}
       <div className="md:hidden bg-slate-900 text-white px-4 py-3 flex items-center justify-between border-b border-purple-950 sticky top-0 z-40">
         <div className="flex items-center gap-2.5">

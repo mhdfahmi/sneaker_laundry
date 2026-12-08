@@ -18,7 +18,9 @@ import {
   Copy,
   Check,
   MessageCircle,
-  User
+  User,
+  CreditCard,
+  QrCode
 } from "lucide-react";
 
 interface ServiceData {
@@ -41,6 +43,9 @@ interface OrderData {
   notes?: string;
   total_price: number;
   status: "queued" | "washing" | "repaint" | "ready_for_delivery" | "completed" | "cancelled";
+  payment_status?: "unpaid" | "paid";
+  payment_method?: string;
+  paid_at?: string;
   estimated_ready_at?: string;
   created_at: string;
   service?: ServiceData;
@@ -324,12 +329,86 @@ function OrderTrackingContent() {
                   {formatDate(order.estimated_ready_at)}
                 </span>
                 <div className="mt-2 pt-2 border-t border-white/10 flex items-center justify-between sm:justify-end gap-2 text-xs">
-                  <span className="text-slate-300">Total Biaya:</span>
+                  <span className="text-slate-300">Total Tagihan:</span>
                   <span className="font-extrabold text-white text-sm">
                     {formatRupiah(order.total_price)}
                   </span>
                 </div>
+                <div className="mt-2 flex sm:justify-end">
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold ${
+                      order.payment_status === "paid"
+                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40"
+                        : "bg-amber-500/20 text-amber-200 border border-amber-400/40"
+                    }`}
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    {order.payment_status === "paid" ? "SUDAH DIBAYAR (LUNAS)" : "BELUM DIBAYAR"}
+                  </span>
+                </div>
               </div>
+            </div>
+
+            {/* Payment Notification & QRIS / BNI Section */}
+            <div className={`px-6 sm:px-8 py-5 border-b ${order.payment_status === "paid" ? "bg-emerald-50/70 border-emerald-100" : "bg-amber-50/70 border-amber-200"}`}>
+              {order.payment_status === "paid" ? (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm">
+                  <div className="flex items-center gap-2.5 text-emerald-900 font-bold">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                    <span>Tagihan sebesar {formatRupiah(order.total_price)} telah LUNAS dibayar.</span>
+                  </div>
+                  {order.paid_at && (
+                    <span className="text-xs text-emerald-700">
+                      Dikonfirmasi pada {formatDate(order.paid_at)}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-amber-900 font-bold text-sm">
+                      <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+                      <span>Tagihan Belum Dibayar • {formatRupiah(order.total_price)}</span>
+                    </div>
+                    <span className="text-xs text-amber-800">Silakan bayar via QRIS atau Transfer BNI di bawah ini</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center bg-white p-4 rounded-2xl border border-amber-200/80">
+                    <div className="flex items-center gap-4">
+                      <img
+                        src="/images/qris-shoevive.jpg"
+                        alt="QRIS shoeVive"
+                        className="w-28 rounded-xl border border-slate-200 shrink-0"
+                      />
+                      <div className="text-xs space-y-1">
+                        <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                          <QrCode className="w-4 h-4 text-purple-600" />
+                          <span>Scan QRIS Resmi</span>
+                        </div>
+                        <p className="text-slate-600">MAMEK STORE, GROSIR</p>
+                        <p className="text-[11px] text-slate-400">NMID: ID1026605089477</p>
+                        <a
+                          href="/images/qris-shoevive.jpg"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-block mt-1 text-purple-700 font-bold underline"
+                        >
+                          Perbesar Gambar QRIS
+                        </a>
+                      </div>
+                    </div>
+
+                    <div className="border-t md:border-t-0 md:border-l border-slate-100 pt-3 md:pt-0 md:pl-4 text-xs space-y-1">
+                      <div className="font-bold text-purple-900">Transfer Bank BNI</div>
+                      <div className="font-mono text-base font-black text-slate-900">1790564809</div>
+                      <div className="text-slate-700 font-semibold">a/n Muhammad Fahmi Abdillah Mahri</div>
+                      <p className="text-[11px] text-slate-500 pt-1">
+                        Setelah transfer / scan, kirim bukti ke WA Admin (+62 895-3293-98040) agar status langsung diubah ke Lunas.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Stepper Progress Bar */}

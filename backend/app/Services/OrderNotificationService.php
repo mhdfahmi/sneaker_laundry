@@ -11,16 +11,28 @@ use Throwable;
 
 class OrderNotificationService
 {
+    public const BANK_NAME = 'Bank BNI';
+    public const BANK_ACCOUNT = '1790564809';
+    public const BANK_HOLDER = 'Muhammad Fahmi Abdillah Mahri';
+    public const QRIS_MERCHANT = 'MAMEK STORE, GROSIR (NMID: ID1026605089477)';
+
     /**
-     * Kirim kode pesanan & rincian tagihan ke Email dan WhatsApp konsumen.
+     * Kirim kode pesanan & rincian tagihan (plus QRIS & Rekening BNI) ke Email dan WhatsApp konsumen.
      */
     public function sendOrderReceipt(Order $order): array
     {
         $order->loadMissing('service');
 
+        $emailResult = $this->sendEmailReceipt($order);
+        $waResult = $this->sendWhatsappReceipt($order);
+
+        if ($emailResult['sent'] || $waResult['sent']) {
+            $order->forceFill(['invoice_sent_at' => now()])->save();
+        }
+
         return [
-            'email'    => $this->sendEmailReceipt($order),
-            'whatsapp' => $this->sendWhatsappReceipt($order),
+            'email'    => $emailResult,
+            'whatsapp' => $waResult,
         ];
     }
 
@@ -43,35 +55,50 @@ class OrderNotificationService
     }
 
     /**
-     * Susun teks tagihan & kode pesanan untuk dikirim via WhatsApp ke konsumen.
+     * Susun teks tagihan, kode pesanan, status bayar, rekening BNI & tautan QRIS untuk WhatsApp konsumen.
      */
     public function buildWhatsappReceiptText(Order $order): string
     {
         $frontendUrl = rtrim((string) env('FRONTEND_URL', 'http://localhost:3000'), '/');
         $trackingUrl = $frontendUrl . '/order-tracking?code=' . urlencode($order->order_code) . '&name=' . urlencode($order->customer_name);
+        $qrisUrl = $frontendUrl . '/images/qris-shoevive.jpg';
 
         $serviceName = $order->service?->name ?? 'Layanan Cuci Sepatu';
         $shoeInfo = trim(($order->shoe_brand ?? '') . ' ' . ($order->shoe_model ?? '')) ?: '-';
         $totalFormatted = 'Rp ' . number_format((float) $order->total_price, 0, ',', '.');
         $estimatedDate = $order->estimated_ready_at ? $order->estimated_ready_at->format('d M Y') : '-';
+        $paymentLabel = $order->payment_status === 'paid' ? 'SUDAH DIBAYAR (LUNAS)' : 'BELUM DIBAYAR';
 
-        return implode("\n", [
+        $lines = [
             "Halo *{$order->customer_name}* 👋",
-            "Terima kasih telah melakukan booking di *shoeVive Studio*.",
+            "Berikut *Kode Pesanan & Tagihan Resmi* Anda dari *shoeVive Studio*:",
             "",
-            "Berikut rincian pesanan & tagihan Anda:",
             "• *Kode Pesanan:* {$order->order_code}",
             "• *Nama Konsumen:* {$order->customer_name}",
             "• *Layanan:* {$serviceName}",
             "• *Sepatu:* {$shoeInfo}",
             "• *Estimasi Selesai:* {$estimatedDate}",
             "• *Total Tagihan:* {$totalFormatted}",
-            "",
-            "Untuk memantau proses sepatu sampai mana, masukkan *Kode Pesanan* dan *Nama Konsumen* pada tautan berikut:",
-            $trackingUrl,
-            "",
-            "Butuh bantuan? Hubungi admin shoeVive di +62 895-3293-98040.",
-        ]);
+            "• *Status Pembayaran:* {$paymentLabel}",
+        ];
+
+        if ($order->payment_status !== 'paid') {
+            $lines[] = "";
+            $lines[] = "*Pembayaran Tagihan:*";
+            $lines[] = "1️⃣ *Transfer " . self::BANK_NAME . ":* " . self::BANK_ACCOUNT;
+            $lines[] = "   a/n *" . self::BANK_HOLDER . "*";
+            $lines[] = "2️⃣ *QRIS (" . self::QRIS_MERCHANT . "):*";
+            $lines[] = "   Lihat/Scan QRIS: {$qrisUrl}";
+            $lines[] = "   _(Atau buka link lacak di bawah untuk langsung scan QRIS)_";
+        }
+
+        $lines[] = "";
+        $lines[] = "Pantau proses pengerjaan sepatu Anda (masukkan *Kode Pesanan* + *Nama Konsumen*):";
+        $lines[] = $trackingUrl;
+        $lines[] = "";
+        $lines[] = "Konfirmasi pembayaran / tanya admin: +62 895-3293-98040";
+
+        return implode("\n", $lines);
     }
 
     private function sendEmailReceipt(Order $order): array
@@ -96,7 +123,7 @@ class OrderNotificationService
                     'target'  => $email,
                     'sent'    => true,
                     'driver'  => 'log',
-                    'message' => 'Tagihan & kode pesanan berhasil dibuat ke email log server (isi konfigurasi SMTP di .env untuk pengiriman inbox email langsung).',
+                    'message' => 'Kode, tagihan, QRIS & rek BNI tercatat di log email server (isi SMTP di .env untuk pengiriman inbox langsung).',
                 ];
             }
 
@@ -104,7 +131,7 @@ class OrderNotificationService
                 'target'  => $email,
                 'sent'    => true,
                 'driver'  => $mailer,
-                'message' => "Kode pesanan & tagihan berhasil dikirim ke email {$email}.",
+                'message' => "Kode pesanan, tagihan, QRIS & rek BNI berhasil dikirim ke email {$email}.",
             ];
         } catch (Throwable $e) {
             Log::warning('Gagal mengirim email tagihan pesanan', [
@@ -139,18 +166,31 @@ class OrderNotificationService
                 'sent'            => false,
                 'driver'          => null,
                 'customer_wa_url' => null,
+                'qris_attached'   => false,
                 'message'         => 'Nomor WhatsApp konsumen tidak valid.',
             ];
         }
 
+        $qrisPath = public_path('images/qris-shoevive.jpg');
+        $hasQrisFile = file_exists($qrisPath);
+
         if ($token !== '' && $gatewayUrl !== '') {
             try {
-                $response = Http::timeout(8)
-                    ->withHeaders(['Authorization' => $token])
-                    ->post($gatewayUrl, [
+                $request = Http::timeout(10)->withHeaders(['Authorization' => $token]);
+
+                if ($hasQrisFile) {
+                    $response = $request
+                        ->attach('file', file_get_contents($qrisPath), 'qris-shoevive.jpg')
+                        ->post($gatewayUrl, [
+                            'target'  => $waTarget,
+                            'message' => $messageText,
+                        ]);
+                } else {
+                    $response = $request->post($gatewayUrl, [
                         'target'  => $waTarget,
                         'message' => $messageText,
                     ]);
+                }
 
                 if ($response->successful()) {
                     return [
@@ -158,7 +198,8 @@ class OrderNotificationService
                         'sent'            => true,
                         'driver'          => 'gateway',
                         'customer_wa_url' => $customerWaUrl,
-                        'message'         => "Kode pesanan & tagihan berhasil dikirim langsung ke WhatsApp (+{$waTarget}).",
+                        'qris_attached'   => $hasQrisFile,
+                        'message'         => "Kode, tagihan" . ($hasQrisFile ? ", gambar QRIS" : "") . " & rek BNI berhasil dikirim otomatis ke WhatsApp (+{$waTarget}).",
                     ];
                 }
 
@@ -180,7 +221,8 @@ class OrderNotificationService
             'sent'            => false,
             'driver'          => 'wa_link',
             'customer_wa_url' => $customerWaUrl,
-            'message'         => 'Gateway WhatsApp otomatis (WHATSAPP_GATEWAY_TOKEN) belum dikonfigurasi; gunakan tombol kirim tagihan ke WhatsApp konsumen.',
+            'qris_attached'   => false,
+            'message'         => 'Gateway WhatsApp otomatis (WHATSAPP_GATEWAY_TOKEN) belum aktif; gunakan tombol Kirim WhatsApp dari Admin (pesan berisi Kode, Tagihan, Rekening BNI 1790564809 & link QRIS).',
         ];
     }
 }

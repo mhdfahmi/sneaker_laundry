@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import axios from "axios";
-import { Sparkles, Send, CheckCircle2, AlertCircle, ArrowRight, MessageSquare, Copy, Check, Mail, Receipt, MessageCircle } from "lucide-react";
+import { Sparkles, Send, CheckCircle2, AlertCircle, ArrowRight, MessageSquare, Copy, Check, Mail, Receipt, MessageCircle, CreditCard, QrCode } from "lucide-react";
 import Link from "next/link";
 
 export default function BookingPage() {
@@ -24,6 +24,7 @@ export default function BookingPage() {
   const [notifications, setNotifications] = useState<any | null>(null);
   const [error, setError] = useState<string>("");
   const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedRek, setCopiedRek] = useState(false);
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
@@ -87,6 +88,12 @@ export default function BookingPage() {
     navigator.clipboard.writeText(code);
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 2000);
+  };
+
+  const copyRekening = () => {
+    navigator.clipboard.writeText("1790564809");
+    setCopiedRek(true);
+    setTimeout(() => setCopiedRek(false), 2000);
   };
 
   const formatRupiah = (amount?: number) => {
@@ -155,9 +162,18 @@ export default function BookingPage() {
 
             {/* Rincian Tagihan Digital */}
             <div className="p-5 bg-purple-50/30 rounded-2xl border border-purple-100 text-left text-xs sm:text-sm space-y-2.5 max-w-lg mx-auto">
-              <div className="flex items-center gap-2 font-bold text-purple-900 pb-2 border-b border-purple-100">
-                <Receipt className="w-4 h-4 text-pink-600" />
-                <span>Rincian Tagihan Pesanan</span>
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-purple-100">
+                <div className="flex items-center gap-2 font-bold text-purple-900">
+                  <Receipt className="w-4 h-4 text-pink-600" />
+                  <span>Rincian Tagihan Pesanan</span>
+                </div>
+                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                  successOrder.payment_status === "paid"
+                    ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                    : "bg-amber-100 text-amber-800 border-amber-300"
+                }`}>
+                  {successOrder.payment_status === "paid" ? "SUDAH DIBAYAR" : "BELUM DIBAYAR"}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Nama Konsumen (Untuk Cek Status):</span>
@@ -191,11 +207,61 @@ export default function BookingPage() {
               </div>
             </div>
 
-            {/* Status Pengiriman Kode & Tagihan (WhatsApp & Email) */}
+            {/* Metode Pembayaran: QRIS & Rekening BNI */}
+            {successOrder.payment_status !== "paid" && (
+              <div className="p-5 rounded-2xl bg-gradient-to-br from-slate-50 to-purple-50/40 border border-slate-200 max-w-lg mx-auto text-left space-y-4">
+                <div className="flex items-center gap-2 font-bold text-slate-900 text-sm">
+                  <QrCode className="w-4 h-4 text-purple-600" />
+                  <span>Pembayaran Tagihan (QRIS / Transfer BNI)</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+                  <div className="bg-white p-3 rounded-xl border border-slate-200 text-center">
+                    <img
+                      src="/images/qris-shoevive.jpg"
+                      alt="QRIS MAMEK STORE, GROSIR"
+                      className="w-44 mx-auto rounded-lg"
+                    />
+                    <p className="text-[11px] font-semibold text-slate-600 mt-1.5">
+                      QRIS • MAMEK STORE, GROSIR
+                    </p>
+                  </div>
+
+                  <div className="bg-white p-4 rounded-xl border border-purple-100 space-y-2 text-xs">
+                    <div className="flex items-center gap-1.5 font-bold text-purple-800">
+                      <CreditCard className="w-4 h-4 text-pink-600" />
+                      <span>Transfer Bank BNI</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block text-[11px]">Nomor Rekening:</span>
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <span className="font-mono font-black text-base text-slate-900">1790564809</span>
+                        <button
+                          type="button"
+                          onClick={copyRekening}
+                          className="px-2 py-0.5 rounded bg-purple-50 hover:bg-purple-100 text-purple-700 text-[10px] font-bold border border-purple-200 cursor-pointer"
+                        >
+                          {copiedRek ? "Tersalin" : "Salin"}
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block text-[11px]">Atas Nama:</span>
+                      <span className="font-bold text-slate-800">Muhammad Fahmi Abdillah Mahri</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 pt-1 border-t border-slate-100">
+                      Setelah transfer / scan QRIS, konfirmasi ke admin agar status pembayaran segera ditandai <strong>Lunas</strong>.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Status Pengiriman Otomatis (WhatsApp & Email) */}
             {notifications && (
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-left text-xs space-y-2.5 max-w-lg mx-auto">
                 <p className="font-bold text-slate-800 uppercase tracking-wider text-[11px]">
-                  Status Pengiriman Kode &amp; Tagihan
+                  Status Notifikasi Pesanan
                 </p>
 
                 <div className="flex items-start gap-2.5">
@@ -204,10 +270,14 @@ export default function BookingPage() {
                     <span className="font-semibold text-slate-800 block">
                       WhatsApp ({successOrder.customer_phone}):{" "}
                       <span className={notifications.whatsapp?.sent ? "text-emerald-600" : "text-purple-700"}>
-                        {notifications.whatsapp?.sent ? "Terkirim Otomatis" : "Siap Dikirim"}
+                        {notifications.whatsapp?.sent ? "Terkirim Otomatis" : "Menunggu / Diproses Admin"}
                       </span>
                     </span>
-                    <span className="text-slate-500">{notifications.whatsapp?.message}</span>
+                    <span className="text-slate-500">
+                      {notifications.whatsapp?.sent
+                        ? notifications.whatsapp.message
+                        : "Pesanan Anda sudah masuk ke panel Admin shoeVive untuk pengiriman kode & tagihan ke nomor WhatsApp Anda."}
+                    </span>
                   </div>
                 </div>
 
@@ -235,18 +305,6 @@ export default function BookingPage() {
             </div>
 
             <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3 pt-2">
-              {notifications?.whatsapp?.customer_wa_url && (
-                <a
-                  href={notifications.whatsapp.customer_wa_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-3.5 rounded-xl shadow-md transition text-sm"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>Kirim Struk ke WA Konsumen</span>
-                </a>
-              )}
-
               <a
                 href={createWhatsAppLink(successOrder)}
                 target="_blank"
@@ -254,7 +312,7 @@ export default function BookingPage() {
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-bold px-6 py-3.5 rounded-xl shadow-lg shadow-pink-500/25 transition text-sm transform hover:-translate-y-0.5"
               >
                 <MessageSquare className="w-4 h-4" />
-                <span>Konfirmasi ke WA Admin</span>
+                <span>Kirim Bukti Bayar / Chat Admin WA</span>
               </a>
 
               <Link

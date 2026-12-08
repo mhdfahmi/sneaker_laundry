@@ -20,12 +20,18 @@ class Order extends Model
         'notes',
         'total_price',
         'status',
+        'payment_status',
+        'payment_method',
+        'paid_at',
+        'invoice_sent_at',
         'estimated_ready_at',
     ];
 
     protected $casts = [
-        'total_price' => 'float',
+        'total_price'        => 'float',
         'estimated_ready_at' => 'datetime',
+        'paid_at'            => 'datetime',
+        'invoice_sent_at'    => 'datetime',
     ];
 
     public function service()

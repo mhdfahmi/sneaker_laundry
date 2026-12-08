@@ -19,7 +19,7 @@ import {
   CheckCircle2,
   AlertCircle
 } from "lucide-react";
-import { adminApi, formatRupiah, formatDate, statusInfo, AdminOrder, OrderStatus, STATUS_OPTIONS } from "./lib";
+import { adminApi, formatRupiah, formatDate, statusInfo, AdminOrder, OrderStatus, STATUS_OPTIONS, getToken } from "./lib";
 
 interface MonthlyData {
   month: number;
@@ -52,6 +52,10 @@ interface DashboardMetrics {
   db_completed_orders: number;
   db_active_orders: number;
   db_total_revenue: number;
+  unpaid_orders_count?: number;
+  paid_orders_count?: number;
+  unpaid_revenue?: number;
+  paid_revenue?: number;
 }
 
 const DEFAULT_METRICS: DashboardMetrics = {
@@ -111,6 +115,7 @@ export default function AdminDashboardPage() {
   };
 
   const fetchDashboardData = useCallback(async (silent = false) => {
+    if (!getToken()) return;
     if (!silent) setLoading(true);
     try {
       const resp = await adminApi.get("/dashboard", {
@@ -193,8 +198,17 @@ export default function AdminDashboardPage() {
           <div className="flex flex-wrap items-center gap-2 mb-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gradient-to-r from-purple-100 to-pink-100 text-purple-900 text-xs font-bold">
               <Sparkles className="w-3.5 h-3.5 text-pink-600" />
-              <span>Dashboard Performa Keuangan & Bisnis Real-Time</span>
+              <span>Dashboard Performa Keuangan &amp; Bisnis Real-Time</span>
             </div>
+            {(metrics.unpaid_orders_count ?? 0) > 0 && (
+              <Link
+                href="/admin/orders"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 text-xs font-bold transition"
+              >
+                <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
+                <span>{metrics.unpaid_orders_count} Pesanan Belum Dibayar ({formatRupiah(metrics.unpaid_revenue)})</span>
+              </Link>
+            )}
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span>Tersambung ke Database MySQL</span>
@@ -568,6 +582,7 @@ export default function AdminDashboardPage() {
               <div className="divide-y divide-slate-100 border border-slate-100 rounded-2xl overflow-hidden text-xs">
                 {recentOrders.map((ord) => {
                   const s = statusInfo(ord.status);
+                  const isPaid = ord.payment_status === "paid";
                   const isUpdating = updatingOrderId === ord.id;
 
                   return (
@@ -577,7 +592,18 @@ export default function AdminDashboardPage() {
                           #
                         </div>
                         <div>
-                          <p className="font-bold text-slate-900">{ord.customer_name}</p>
+                          <div className="flex items-center gap-2">
+                            <p className="font-bold text-slate-900">{ord.customer_name}</p>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                isPaid
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : "bg-amber-50 text-amber-800 border-amber-200"
+                              }`}
+                            >
+                              {isPaid ? "Lunas" : "Belum Bayar"}
+                            </span>
+                          </div>
                           <p className="text-slate-500 text-[11px]">
                             <span className="font-mono text-purple-700 font-semibold">{ord.order_code}</span> • {ord.shoe_brand} {ord.shoe_model || ""}
                           </p>

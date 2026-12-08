@@ -92,6 +92,17 @@ export function statusInfo(status: string) {
   return STATUS_OPTIONS.find((s) => s.value === status) ?? STATUS_OPTIONS[0];
 }
 
+export type PaymentStatus = "unpaid" | "paid";
+
+export const PAYMENT_OPTIONS: { value: PaymentStatus; label: string; badge: string }[] = [
+  { value: "unpaid", label: "Belum Dibayar", badge: "bg-amber-100 text-amber-800 border-amber-300" },
+  { value: "paid", label: "Sudah Dibayar", badge: "bg-emerald-100 text-emerald-800 border-emerald-300" },
+];
+
+export function paymentInfo(status?: string | null) {
+  return PAYMENT_OPTIONS.find((p) => p.value === status) ?? PAYMENT_OPTIONS[0];
+}
+
 export interface ServiceData {
   id: number;
   name: string;
@@ -116,6 +127,10 @@ export interface AdminOrder {
   notes?: string | null;
   total_price: number;
   status: OrderStatus;
+  payment_status?: PaymentStatus;
+  payment_method?: string | null;
+  paid_at?: string | null;
+  invoice_sent_at?: string | null;
   estimated_ready_at?: string | null;
   created_at: string;
   service?: ServiceData | null;

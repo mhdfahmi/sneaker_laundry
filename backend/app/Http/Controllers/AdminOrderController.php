@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\Service;
+use App\Services\OrderNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class AdminOrderController extends Controller
@@ -22,9 +24,14 @@ class AdminOrderController extends Controller
         'cancelled',
     ];
 
+    private const PAYMENT_STATUSES = [
+        'unpaid',
+        'paid',
+    ];
+
     /**
      * GET /api/admin/orders
-     * Query opsional: status, search, page
+     * Query opsional: status, payment_status, search, page
      */
     public function index(Request $request): JsonResponse
     {
@@ -32,6 +39,10 @@ class AdminOrderController extends Controller
 
         if ($request->filled('status') && in_array($request->input('status'), self::STATUSES, true)) {
             $query->where('status', $request->input('status'));
+        }
+
+        if ($request->filled('payment_status') && in_array($request->input('payment_status'), self::PAYMENT_STATUSES, true)) {
+            $query->where('payment_status', $request->input('payment_status'));
         }
 
         if ($request->filled('search')) {
@@ -50,17 +61,83 @@ class AdminOrderController extends Controller
             ->groupBy('status')
             ->pluck('total', 'status');
 
+        $paymentCounts = Order::selectRaw('payment_status, COUNT(*) as total')
+            ->groupBy('payment_status')
+            ->pluck('total', 'payment_status');
+
         return response()->json([
-            'success' => true,
-            'data'    => $paginator->items(),
-            'meta'    => [
+            'success'        => true,
+            'data'           => $paginator->items(),
+            'meta'           => [
                 'current_page' => $paginator->currentPage(),
                 'last_page'    => $paginator->lastPage(),
                 'per_page'     => $paginator->perPage(),
                 'total'        => $paginator->total(),
             ],
-            'counts'  => $counts,
+            'counts'         => $counts,
+            'payment_counts' => $paymentCounts,
         ]);
+    }
+
+    /**
+     * POST /api/admin/orders
+     * Admin membuat pesanan langsung & otomatis menerbitkan kode serta mengirim tagihan ke WA/Email konsumen.
+     */
+    public function store(Request $request, OrderNotificationService $notifier): JsonResponse
+    {
+        $validated = $request->validate([
+            'customer_name'  => 'required|string|max:255',
+            'customer_phone' => 'required|string|max:30',
+            'customer_email' => 'nullable|email|max:255',
+            'service_id'     => 'required|exists:services,id',
+            'shoe_brand'     => 'nullable|string|max:100',
+            'shoe_model'     => 'nullable|string|max:100',
+            'shoe_color'     => 'nullable|string|max:100',
+            'shoe_size'      => 'nullable|string|max:20',
+            'notes'          => 'nullable|string',
+            'payment_status' => ['nullable', Rule::in(self::PAYMENT_STATUSES)],
+            'payment_method' => 'nullable|string|max:50',
+        ]);
+
+        $service = Service::findOrFail($validated['service_id']);
+
+        $dateCode = now()->format('Ymd');
+        do {
+            $randomSuffix = Str::upper(Str::random(4));
+            $orderCode = "SL-{$dateCode}-{$randomSuffix}";
+        } while (Order::where('order_code', $orderCode)->exists());
+
+        $paymentStatus = $validated['payment_status'] ?? 'unpaid';
+
+        $order = Order::create([
+            'order_code'         => $orderCode,
+            'customer_name'      => trim($validated['customer_name']),
+            'customer_phone'     => trim($validated['customer_phone']),
+            'customer_email'     => $validated['customer_email'] ?? null,
+            'service_id'         => $service->id,
+            'shoe_brand'         => $validated['shoe_brand'] ?? null,
+            'shoe_model'         => $validated['shoe_model'] ?? null,
+            'shoe_color'         => $validated['shoe_color'] ?? null,
+            'shoe_size'          => $validated['shoe_size'] ?? null,
+            'notes'              => $validated['notes'] ?? null,
+            'total_price'        => $service->price,
+            'status'             => 'queued',
+            'payment_status'     => $paymentStatus,
+            'payment_method'     => $validated['payment_method'] ?? null,
+            'paid_at'            => $paymentStatus === 'paid' ? now() : null,
+            'estimated_ready_at' => now()->addDays(2),
+        ]);
+
+        $order->load('service');
+        $notifications = $notifier->sendOrderReceipt($order);
+        $order->refresh()->load('service');
+
+        return response()->json([
+            'success'       => true,
+            'message'       => "Pesanan {$orderCode} berhasil dibuat.",
+            'data'          => $order,
+            'notifications' => $notifications,
+        ], 201);
     }
 
     /**
@@ -84,6 +161,55 @@ class AdminOrderController extends Controller
     }
 
     /**
+     * PATCH /api/admin/orders/{id}/payment
+     * Tandai pesanan sudah dibayar atau belum dibayar.
+     */
+    public function updatePayment(Request $request, string $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'payment_status' => ['required', Rule::in(self::PAYMENT_STATUSES)],
+            'payment_method' => 'nullable|string|max:50',
+        ]);
+
+        $order = Order::findOrFail($id);
+        $isPaid = $validated['payment_status'] === 'paid';
+
+        $order->update([
+            'payment_status' => $validated['payment_status'],
+            'payment_method' => $isPaid ? ($validated['payment_method'] ?? $order->payment_method ?? 'qris') : null,
+            'paid_at'        => $isPaid ? ($order->paid_at ?? now()) : null,
+        ]);
+
+        $order->load('service');
+
+        return response()->json([
+            'success' => true,
+            'message' => $isPaid
+                ? "Pembayaran pesanan {$order->order_code} ditandai LUNAS."
+                : "Pembayaran pesanan {$order->order_code} ditandai BELUM DIBAYAR.",
+            'data'    => $order,
+        ]);
+    }
+
+    /**
+     * POST /api/admin/orders/{id}/send-invoice
+     * Admin mengirim (atau mengirim ulang) kode pesanan, total tagihan, QRIS & rek BNI ke WA/Email konsumen.
+     */
+    public function sendInvoice(string $id, OrderNotificationService $notifier): JsonResponse
+    {
+        $order = Order::with('service')->findOrFail($id);
+        $notifications = $notifier->sendOrderReceipt($order);
+        $order->refresh()->load('service');
+
+        return response()->json([
+            'success'       => true,
+            'message'       => "Tagihan & kode {$order->order_code} siap/dikirim ke konsumen.",
+            'data'          => $order,
+            'notifications' => $notifications,
+        ]);
+    }
+
+    /**
      * GET /api/admin/dashboard
      * Ringkasan pendapatan bulanan, keuntungan bersih, dan grafik analitik 100% dari database.
      */
@@ -97,6 +223,10 @@ class AdminOrderController extends Controller
         $totalOrders = Order::count();
         $completedOrders = Order::where('status', 'completed')->count();
         $activeOrders = Order::whereIn('status', ['queued', 'washing', 'repaint', 'ready_for_delivery'])->count();
+        $unpaidOrdersCount = Order::where('status', '!=', 'cancelled')->where('payment_status', 'unpaid')->count();
+        $paidOrdersCount = Order::where('status', '!=', 'cancelled')->where('payment_status', 'paid')->count();
+        $unpaidRevenue = (float) Order::where('status', '!=', 'cancelled')->where('payment_status', 'unpaid')->sum('total_price');
+        $paidRevenue = (float) Order::where('status', '!=', 'cancelled')->where('payment_status', 'paid')->sum('total_price');
         $avgOrderValue = $totalOrders > 0 ? round($totalRevenue / $totalOrders) : 0;
 
         // Pendapatan Bulan Ini (Real SQL)
@@ -192,6 +322,10 @@ class AdminOrderController extends Controller
                     'total_orders'          => $totalOrders,
                     'completed_orders'      => $completedOrders,
                     'active_orders'         => $activeOrders,
+                    'unpaid_orders_count'   => $unpaidOrdersCount,
+                    'paid_orders_count'     => $paidOrdersCount,
+                    'unpaid_revenue'        => $unpaidRevenue,
+                    'paid_revenue'          => $paidRevenue,
                 ],
                 'status_counts'     => $statusCounts,
                 'monthly_breakdown' => $monthlyBreakdown,

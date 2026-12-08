@@ -39,7 +39,10 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
 
     // Pesanan
     Route::get('/orders', [AdminOrderController::class, 'index']);
+    Route::post('/orders', [AdminOrderController::class, 'store']);
     Route::patch('/orders/{id}/status', [AdminOrderController::class, 'updateStatus']);
+    Route::patch('/orders/{id}/payment', [AdminOrderController::class, 'updatePayment']);
+    Route::post('/orders/{id}/send-invoice', [AdminOrderController::class, 'sendInvoice']);
 
     // Layanan & harga
     Route::post('/services', [AdminServiceController::class, 'store']);

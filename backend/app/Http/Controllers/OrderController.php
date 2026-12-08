@@ -57,12 +57,14 @@ class OrderController extends Controller
             'notes'              => $validated['notes'] ?? null,
             'total_price'        => $service->price,
             'status'             => 'queued',
+            'payment_status'     => 'unpaid',
             'estimated_ready_at' => $estimatedReadyAt,
         ]);
 
         $order->load('service');
 
         $notifications = $notifier->sendOrderReceipt($order);
+        $order->refresh()->load('service');
 
         return response()->json([
             'success'       => true,
